@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MVP-project | EpihinMaps · Москва — планировщик маршрута</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --pine-950:#0a120e; --pine-900:#101915; --pine-800:#16211c; --pine-700:#1e2c25;
+  --moss:#2f9e63; --moss-bright:#35c07a; --acid:#b8e986;
+  --amber:#f5a524; --sky:#38bdf8; --coral:#ff6b57; --paper:#eaf4ee; --muted:#9db8a8;
+  --line:#24382e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:var(--pine-950); color:var(--paper); overflow:hidden;
+}
+body::after{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:60; opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+header{
+  position:fixed; top:0; left:0; right:0; height:56px; z-index:50;
+  display:flex; align-items:center; gap:12px; padding:0 18px;
+  background:linear-gradient(100deg,var(--pine-900) 0%,#12241c 45%,#1a2a1a 75%,#2a2410 100%);
+  border-bottom:1px solid var(--line);
+}
+header .logo{width:30px;height:30px;flex:0 0 auto}
+header h1{font-size:16px;margin:0;letter-spacing:.14em;font-weight:800;text-transform:uppercase;white-space:nowrap}
+header h1 em{font-style:normal;color:var(--moss-bright)}
+header .sub{font-size:12px;color:var(--muted);letter-spacing:.06em;white-space:nowrap}
+#modeChip{
+  margin-left:auto; font-size:12px; font-weight:700; letter-spacing:.05em; white-space:nowrap;
+  padding:6px 12px; border-radius:999px; color:#08130c;
+  background:linear-gradient(90deg,var(--moss-bright),var(--acid));
+  box-shadow:0 0 18px rgba(53,192,122,.35);
+}
+#apiChip{
+  font-size:11px; font-weight:700; letter-spacing:.04em; white-space:nowrap;
+  padding:5px 10px; border-radius:999px; border:1px solid var(--line); color:var(--muted);
+}
+#apiChip.ok{color:var(--acid); border-color:var(--moss)}
+#apiChip.stale{color:var(--amber); border-color:var(--amber)}
+#apiChip.down{color:var(--coral); border-color:var(--coral)}
+.shell{display:flex; margin-top:56px; height:calc(100vh - 56px)}
+aside{
+  width:342px; flex:0 0 auto; overflow-y:auto; padding:16px 16px 26px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'%3E%3Cg fill='none' stroke='%232f9e63' stroke-opacity='.10' stroke-width='1.4'%3E%3Cpath d='M0 60q65-38 130 0t130 0'/%3E%3Cpath d='M0 110q65-38 130 0t130 0'/%3E%3Cpath d='M0 160q65-38 130 0t130 0'/%3E%3Cpath d='M0 210q65-38 130 0t130 0'/%3E%3C/g%3E%3C/svg%3E"),
+    var(--pine-900);
+  border-right:1px solid var(--line);
+  scrollbar-width:thin; scrollbar-color:var(--moss) var(--pine-950);
+}
+aside::-webkit-scrollbar{width:10px}
+aside::-webkit-scrollbar-track{background:var(--pine-950)}
+aside::-webkit-scrollbar-thumb{background:var(--moss);border-radius:8px;border:2px solid var(--pine-950)}
+aside::-webkit-scrollbar-thumb:hover{background:var(--moss-bright)}
+aside>*{animation:rise .5s ease both}
+aside>*:nth-child(2){animation-delay:.06s} aside>*:nth-child(3){animation-delay:.12s}
+aside>*:nth-child(4){animation-delay:.18s} aside>*:nth-child(5){animation-delay:.24s}
+aside>*:nth-child(6){animation-delay:.30s} aside>*:nth-child(7){animation-delay:.36s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.card{
+  background:var(--pine-800); border:1px solid var(--line); border-radius:14px;
+  padding:14px; margin-bottom:14px;
+}
+.card h3{
+  margin:0 0 10px; font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+  color:var(--muted); font-weight:800;
+}
+#hint{
+  border-left:4px solid var(--amber);
+  background:linear-gradient(120deg,#241d0e,var(--pine-800) 60%);
+  font-size:13.5px; line-height:1.45;
+}
+.row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.row label{font-size:13px;color:var(--paper);flex:1}
+.val{font-variant-numeric:tabular-nums;font-weight:700;color:var(--amber);font-size:13px;min-width:64px;text-align:right}
+input[type=range]{flex:1.4;accent-color:var(--moss-bright);height:22px;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:4px;background:linear-gradient(90deg,var(--pine-700),var(--moss))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-5px;border-radius:50%;background:var(--amber);border:2px solid var(--pine-950);box-shadow:0 0 10px rgba(245,165,36,.5)}
+input[type=color]{width:44px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--pine-700);padding:2px;cursor:pointer}
+select{
+  flex:1.4; background:var(--pine-700); color:var(--paper); border:1px solid var(--line);
+  border-radius:8px; padding:7px 8px; font-size:13px; cursor:pointer;
+}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{
+  width:28px;height:28px;border-radius:8px;border:1px solid var(--line);cursor:pointer;
+  background:var(--pine-700);color:var(--acid);font-size:16px;font-weight:800;line-height:1;
+}
+.stepper button:hover{background:var(--moss);color:#08130c}
+.stepper input{
+  width:70px;background:var(--pine-700);border:1px solid var(--line);border-radius:8px;
+  color:var(--paper);padding:6px;font-size:13px;text-align:center;
+}
+.switch{position:relative;display:inline-block;width:42px;height:24px;flex:0 0 auto}
+.switch input{opacity:0;width:0;height:0}
+.switch span{
+  position:absolute;inset:0;border-radius:999px;background:var(--pine-700);
+  border:1px solid var(--line);transition:.2s;cursor:pointer;
+}
+.switch span::before{
+  content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;border-radius:50%;
+  background:var(--muted);transition:.2s;
+}
+.switch input:checked+span{background:var(--moss);border-color:var(--moss)}
+.switch input:checked+span::before{transform:translateX(18px);background:#08130c}
+.btn{
+  border:none;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer;
+  background:linear-gradient(90deg,var(--moss),var(--moss-bright));color:#08130c;
+  transition:transform .12s ease, box-shadow .12s ease;
+}
+.btn:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(53,192,122,.3)}
+.btn:active{transform:translateY(0)}
+.btn.ghost{background:var(--pine-700);color:var(--paper);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:var(--moss);box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.btn.sky{background:linear-gradient(90deg,#1d7fb8,var(--sky));color:#04121c}
+.btn.amber{background:linear-gradient(90deg,#c77c10,var(--amber));color:#1c1204}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{
+  font-size:12px;font-weight:700;padding:7px 11px;border-radius:999px;cursor:pointer;
+  background:var(--pine-700);border:1px solid var(--line);color:var(--muted);transition:.15s;
+}
+.chip:hover{color:var(--paper);border-color:var(--moss)}
+.chip.on{background:var(--moss);border-color:var(--moss);color:#08130c}
+dl.stats{margin:0;display:grid;grid-template-columns:auto 1fr;gap:7px 12px;font-size:13px}
+dl.stats dt{color:var(--muted)}
+dl.stats dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+dl.stats dd.big{color:var(--sky);font-size:15px}
+dl.stats dd.time{color:var(--amber)}
+dl.stats dd.gain{color:var(--acid)}
+#stSrc{font-size:11px;color:var(--muted);margin-top:10px;letter-spacing:.04em}
+main{flex:1;position:relative;min-width:0}
+#map{position:absolute;inset:0;background:#dfe8ef;animation:fade .6s ease both}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.legend{
+  position:absolute;left:12px;bottom:26px;z-index:40;background:rgba(10,18,14,.88);
+  border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12px;
+  display:grid;gap:6px;backdrop-filter:blur(4px);
+}
+.legend i{display:inline-block;width:26px;height:0;border-top:4px solid var(--sky);border-radius:2px;vertical-align:middle;margin-right:8px}
+.legend i.dash{border-top-style:dashed;border-top-color:var(--amber)}
+.legend i.pin{width:12px;height:12px;border-radius:50%;border-top:none;background:var(--moss-bright)}
+.legend i.pinb{background:var(--coral)}
+.pin{
+  width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:13px;color:#08130c;border:2px solid var(--pine-950);
+  box-shadow:0 5px 14px rgba(0,0,0,.5);animation:drop .35s ease;cursor:grab;
+}
+.pin-a{background:var(--moss-bright)} .pin-b{background:var(--coral)}
+@keyframes drop{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+#toasts{position:fixed;right:16px;bottom:16px;z-index:70;display:grid;gap:8px}
+.toast{
+  background:var(--pine-800);border:1px solid var(--moss);border-left-width:4px;
+  color:var(--paper);border-radius:10px;padding:10px 14px;font-size:13px;max-width:340px;
+  box-shadow:0 10px 26px rgba(0,0,0,.5);animation:slide .25s ease both;
+}
+.toast.warn{border-color:var(--amber)} .toast.err{border-color:var(--coral)}
+@keyframes slide{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+@media (max-width:900px){
+  body{overflow:auto}
+  .shell{flex-direction:column;height:auto}
+  main{order:1;height:56vh;flex:0 0 auto}
+  aside{order:2;width:100%;max-height:none;border-right:none;border-top:1px solid var(--line)}
+  header .sub{display:none}
+  #apiChip{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M2 26 L12 8 L18 18 L22 12 L30 26 Z" fill="#2f9e63"/>
+    <path d="M12 8 L15 13 L13 15 L10 12 Z" fill="#b8e986"/>
+    <circle cx="25" cy="7" r="3" fill="#f5a524"/>
+  </svg>
+  <h1>MVP-project | <em> | EpihinMaps</em></h1>
+  <span class="sub">планировщик пеших маршрутов · Москва</span>
+  <span id="modeChip">Выбор точек</span>
+  <span id="apiChip">проверка API…</span>
+</header>
+
+<div class="shell">
+  <aside>
+    <div class="card" id="hint">Кликните по карте, чтобы поставить точку A (старт).</div>
+
+    <div class="card">
+      <h3>Режим</h3>
+      <div class="chips">
+        <button class="chip on" id="chipPick">Выбор точек</button>
+        <button class="chip" data-sample="test.gpx">Пример: маршрут</button>
+        <button class="chip" data-sample="tunnel.gpx">Пример: тоннель</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Параметры похода</h3>
+      <div class="row">
+        <label for="speed">Темп ходьбы</label>
+        <input type="range" id="speed" min="2" max="9" step="0.5" value="5">
+        <span class="val" id="speedVal">5 км/ч</span>
+      </div>
+      <div class="row">
+        <label for="gain">Набор высоты (вручную)</label>
+        <div class="stepper">
+          <button id="gainMinus" aria-label="меньше">−</button>
+          <input type="number" id="gain" min="0" max="3000" step="50" value="0">
+          <button id="gainPlus" aria-label="больше">+</button>
+        </div>
+      </div>
+      <div class="btns">
+        <button class="btn ghost" id="swap">Поменять A и B</button>
+        <button class="btn ghost" id="random">Случайные точки</button>
+        <button class="btn amber" id="reset">Сбросить</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Линия маршрута</h3>
+      <div class="row">
+        <label for="lineWeight">Толщина</label>
+        <input type="range" id="lineWeight" min="2" max="10" step="1" value="4">
+        <span class="val" id="weightVal">4 px</span>
+      </div>
+      <div class="row">
+        <label for="lineColor">Цвет линии</label>
+        <input type="color" id="lineColor" value="#38bdf8">
+      </div>
+      <div class="row">
+        <label for="dash">Пунктир (плановый участок)</label>
+        <span class="switch"><input type="checkbox" id="dash"><span></span></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Карта и единицы</h3>
+      <div class="row">
+        <label for="theme">Подложка</label>
+        <select id="theme">
+          <option value="osm">OpenStreetMap</option>
+          <option value="light">Светлая (CARTO)</option>
+          <option value="dark">Тёмная (CARTO)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="unitsKm">Показывать в километрах</label>
+        <span class="switch"><input type="checkbox" id="unitsKm"><span></span></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Экспорт</h3>
+      <div class="btns">
+        <button class="btn" id="expGpx">Скачать GPX</button>
+        <button class="btn sky" id="expJson">Скачать JSON</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Расчёт</h3>
+      <dl class="stats">
+        <dt>Дистанция</dt><dd class="big" id="stDist">—</dd>
+        <dt>Время в пути</dt><dd class="time" id="stTime">—</dd>
+        <dt>Набор высоты</dt><dd class="gain" id="stGain">—</dd>
+        <dt>Точек в треке</dt><dd id="stPts">—</dd>
+        <dt>Разрывов сигнала</dt><dd id="stGaps">—</dd>
+        <dt>Точка A</dt><dd id="stA">—</dd>
+        <dt>Точка B</dt><dd id="stB">—</dd>
+      </dl>
+      <div id="stSrc">источник расчёта: —</div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="map"></div>
+    <div class="legend">
+      <span><i></i>записанный / плановый путь</span>
+      <span><i class="dash"></i>разрыв сигнала или план</span>
+      <span><i class="pin"></i>старт A &nbsp; <i class="pin pinb"></i>финиш B</span>
+    </div>
+  </main>
+</div>
+<div id="toasts"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = {mode:'pick', a:null, b:null, points:[], gaps:[], stats:null,
+               result:null, assumed:false, sample:null, source:null};
+const API = {ok:false, stale:false};
+let map=null, tile=null, layer=null, mA=null, mB=null, fitNext=false, tileWarned=false, lastErr=null;
+
+const THEMES = {
+  osm:{url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr:'© OpenStreetMap'},
+  light:{url:'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', attr:'© OpenStreetMap © CARTO'},
+  dark:{url:'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', attr:'© OpenStreetMap © CARTO'}
+};
+
+function toast(msg, kind){
+  const el = document.createElement('div');
+  el.className = 'toast' + (kind ? ' ' + kind : '');
+  el.textContent = msg;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+function updateApiChip(){
+  const c = $('apiChip');
+  c.className = '';
+  if(API.ok){ c.id='apiChip'; c.classList.add('ok'); c.textContent='API v2 · онлайн'; }
+  else if(API.stale){ c.classList.add('stale'); c.textContent='старый сервер: перезапустите'; }
+  else { c.classList.add('down'); c.textContent='сервер недоступен'; }
+}
+async function checkApi(){
+  try{
+    const r = await fetch('/api/version');
+    if(r.ok){ const d = await r.json(); API.ok = (d.api >= 2); API.stale = !API.ok; }
+    else { API.ok = false; API.stale = (r.status === 404); }
+  }catch(e){ API.ok = false; API.stale = false; }
+  updateApiChip();
+}
+function pinIcon(letter, cls){
+  return L.divIcon({className:'', html:'<div class="pin '+cls+'"><span>'+letter+'</span></div>',
+                    iconSize:[28,28], iconAnchor:[14,14]});
+}
+function setTheme(key){
+  if(!map) return;
+  if(tile) map.removeLayer(tile);
+  const t = THEMES[key] || THEMES.osm;
+  tile = L.tileLayer(t.url, {attribution:t.attr, maxZoom:19}).addTo(map);
+  tile.on('tileerror', () => {
+    if(!tileWarned){ tileWarned = true; toast('Тайлы карты не загрузились: сеть режет CDN. Линия и расчёт работают.', 'warn'); }
+  });
+}
+function syncMarkers(){
+  if(!map) return;
+  if(state.a){
+    if(!mA){ mA = L.marker(state.a, {icon:pinIcon('A','pin-a'), draggable:true}).addTo(map);
+             mA.on('dragend', () => { state.a = mA.getLatLng(); fetchPick(); }); }
+    else mA.setLatLng(state.a);
+  } else if(mA){ map.removeLayer(mA); mA=null; }
+  if(state.b){
+    if(!mB){ mB = L.marker(state.b, {icon:pinIcon('B','pin-b'), draggable:true}).addTo(map);
+             mB.on('dragend', () => { state.b = mB.getLatLng(); fetchPick(); }); }
+    else mB.setLatLng(state.b);
+  } else if(mB){ map.removeLayer(mB); mB=null; }
+}
+function lineStyle(){
+  return {color:$('lineColor').value, weight:+$('lineWeight').value,
+          dashArray:$('dash').checked ? '7 7' : null, opacity:.95};
+}
+function renderLine(){
+  if(!map) return;
+  if(layer) map.removeLayer(layer);
+  layer = L.layerGroup().addTo(map);
+  if(!state.points.length) return;
+  const pts = state.points.map(p => [p.lat, p.lon]);
+  if(state.mode === 'sample'){
+    const gapSet = new Set(state.gaps.map(g => g.from_index + '-' + g.to_index));
+    const st = lineStyle();
+    for(let i=0;i<pts.length-1;i++){
+      const isGap = gapSet.has(i + '-' + (i+1));
+      L.polyline([pts[i], pts[i+1]], Object.assign({}, st, {
+        color: isGap ? '#f5a524' : st.color,
+        dashArray: isGap ? '6 6' : st.dashArray
+      })).addTo(layer);
+    }
+  } else {
+    L.polyline(pts, lineStyle()).addTo(layer);
+  }
+}
+function havM(a, b){
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function localRoute(a, b, speed, gain){
+  const steps = 24, points = [];
+  for(let i=0;i<=steps;i++){
+    const t = i/steps;
+    points.push({lat:a.lat+(b.lat-a.lat)*t, lon:a.lng+(b.lng-a.lng)*t, ele:null, time:null});
+  }
+  let dist = 0;
+  for(let i=0;i<points.length-1;i++) dist += havM(points[i], points[i+1]);
+  const hours = (dist/1000)/Math.max(speed,0.5) + gain/600;
+  return {status:'ok', reason:null, points, gaps:[], assumed:true, local:true,
+          stats:{distance_m:Math.round(dist*10)/10, elevation_gain_m:gain,
+                 estimated_hours:Math.round(hours*1000)/1000}};
+}
+function fmtDist(m){
+  return $('unitsKm').checked ? (m/1000).toFixed(2) + ' км' : Math.round(m) + ' м';
+}
+function fmtTime(h){
+  const min = Math.round(h*60);
+  return min >= 90 ? '≈ ' + h.toFixed(1) + ' ч' : '≈ ' + min + ' мин';
+}
+function renderStats(){
+  const s = state.stats;
+  $('stDist').textContent = s ? fmtDist(s.distance_m) : '—';
+  $('stTime').textContent = s ? fmtTime(s.estimated_hours) : '—';
+  $('stGain').textContent = s ? (Math.round(s.elevation_gain_m) + ' м' + (state.assumed ? ' (задано)' : '')) : '—';
+  $('stPts').textContent = state.points.length || '—';
+  $('stGaps').textContent = state.gaps.length;
+  $('stA').textContent = state.a ? state.a.lat.toFixed(4)+', '+state.a.lng.toFixed(4) : '—';
+  $('stB').textContent = state.b ? state.b.lat.toFixed(4)+', '+state.b.lng.toFixed(4) : '—';
+  $('stSrc').textContent = 'источник расчёта: ' +
+    (state.source === 'server' ? 'ядро на сервере' :
+     state.source === 'local' ? 'локальная оценка (браузер)' : '—');
+}
+function hint(){
+  let txt;
+  if(state.mode === 'sample') txt = 'Загружен пример: ' + state.sample + '. Клик по карте начнёт ваш собственный маршрут.';
+  else if(!state.a) txt = 'Кликните по карте, чтобы поставить точку A (старт).';
+  else if(!state.b) txt = 'Теперь кликните ещё раз — точка B (финиш).';
+  else if(state.source === 'local') txt = 'Линия построена, расчёт локальный. Перезапустите сервер (Ctrl+C, затем python3.11 -m app.preview), чтобы считало ядро.';
+  else txt = 'Маршрут построен. Тяните маркеры или меняйте параметры слева — расчёт обновляется вживую.';
+  $('hint').textContent = txt;
+  $('modeChip').textContent = state.mode === 'sample' ? ('Пример: ' + state.sample) : 'Выбор точек';
+  $('chipPick').classList.toggle('on', state.mode === 'pick');
+  document.querySelectorAll('[data-sample]').forEach(c =>
+    c.classList.toggle('on', state.mode === 'sample' && c.dataset.sample === state.sample));
+}
+function fit(){
+  if(map && state.points.length)
+    map.fitBounds(L.latLngBounds(state.points.map(p => [p.lat, p.lon])).pad(0.25));
+}
+async function fetchPick(){
+  if(!state.a || !state.b) return;
+  const speed = +$('speed').value, gain = +$('gain').value || 0;
+  const local = localRoute(state.a, state.b, speed, gain);
+  state.points = local.points; state.gaps = []; state.stats = local.stats;
+  state.result = local; state.assumed = true; state.source = 'local';
+  renderLine(); renderStats(); hint();
+  const url = '/api/pick?lat1='+state.a.lat+'&lon1='+state.a.lng+
+              '&lat2='+state.b.lat+'&lon2='+state.b.lng+
+              '&speed='+speed+'&gain='+gain;
+  try{
+    const r = await fetch(url);
+    const d = await r.json().catch(() => null);
+    if(r.ok && d && d.status === 'ok'){
+      state.points = d.points; state.gaps = d.gaps || []; state.stats = d.stats;
+      state.result = d; state.source = 'server';
+      API.ok = true; API.stale = false; lastErr = null;
+      renderLine(); renderStats(); hint(); updateApiChip();
+    } else {
+      API.ok = false; API.stale = (r.status === 404); updateApiChip();
+      const msg = (d && (d.reason || d.error)) || ('HTTP ' + r.status);
+      if(lastErr !== msg){
+        lastErr = msg;
+        toast(r.status === 404
+          ? 'Сервер старой версии. Остановите его (Ctrl+C) и запустите снова: python3.11 -m app.preview'
+          : ('Ошибка расчёта: ' + msg + '. Показана локальная оценка.'), 'err');
+      }
+    }
+  }catch(e){
+    API.ok = false; API.stale = false; updateApiChip();
+    if(lastErr !== 'net'){
+      lastErr = 'net';
+      toast('Сервер не отвечает — показана локальная оценка. Запустите python3.11 -m app.preview.', 'warn');
+    }
+  }
+  if(fitNext){ fit(); fitNext = false; }
+}
+async function loadSample(name){
+  try{
+    const r = await fetch('/api/route?file=' + name);
+    const d = await r.json().catch(() => null);
+    if(!r.ok || !d || d.status !== 'ok'){
+      const msg = (d && (d.reason || d.error)) || ('HTTP ' + r.status);
+      toast(r.status === 404
+        ? 'Сервер старой версии: перезапустите python3.11 -m app.preview (Ctrl+C и снова).'
+        : ('Не удалось загрузить пример: ' + msg), 'err');
+      return;
+    }
+    state.mode = 'sample'; state.sample = name;
+    state.a = null; state.b = null; syncMarkers();
+    state.points = d.points; state.gaps = d.gaps; state.stats = d.stats;
+    state.result = d; state.assumed = false; state.source = 'server';
+    renderLine(); renderStats(); hint(); fit();
+    toast('Загружен ' + name);
+  }catch(e){ toast('Сервер не отвечает. Запустите python3.11 -m app.preview.', 'err'); }
+}
+function onMapClick(ll){
+  state.mode = 'pick'; state.sample = null;
+  state.points = []; state.gaps = []; state.stats = null; state.result = null; state.source = null;
+  if(!state.a){ state.a = ll; toast('Точка A установлена'); }
+  else if(!state.b){ state.b = ll; fitNext = true; toast('Точка B установлена'); }
+  else { state.a = ll; state.b = null; toast('Новая точка A — выберите B'); }
+  syncMarkers(); renderLine(); renderStats(); hint();
+  if(state.a && state.b) fetchPick();
+}
+function resetPoints(){
+  state.mode='pick'; state.sample=null;
+  state.a=null; state.b=null; state.points=[]; state.gaps=[]; state.stats=null;
+  state.result=null; state.source=null;
+  syncMarkers(); renderLine(); renderStats(); hint(); toast('Точки сброшены');
+}
+function randomPoints(){
+  const r = (lo,hi) => lo + Math.random()*(hi-lo);
+  state.mode='pick'; state.sample=null;
+  state.a = L.latLng(r(55.60,55.90), r(37.40,37.85));
+  state.b = L.latLng(r(55.60,55.90), r(37.40,37.85));
+  fitNext = true; syncMarkers(); hint(); fetchPick(); toast('Случайные точки в Москве');
+}
+function swapPoints(){
+  if(!state.a || !state.b){ toast('Нужны обе точки', 'warn'); return; }
+  const t = state.a; state.a = state.b; state.b = t;
+  syncMarkers(); fetchPick(); toast('A и B поменялись местами');
+}
+function download(name, text, type){
+  const url = URL.createObjectURL(new Blob([text], {type}));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+function exportGpx(){
+  if(!state.points.length){ toast('Сначала постройте маршрут', 'warn'); return; }
+  const rows = state.points.map(p => {
+    const ele = p.ele != null ? '<ele>' + p.ele + '</ele>' : '';
+    const t = p.time ? '<time>' + p.time + '</time>' : '';
+    return '      <trkpt lat="' + p.lat.toFixed(6) + '" lon="' + p.lon.toFixed(6) + '">' + ele + t + '</trkpt>';
+  }).join('\n');
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="trail-atlas">\n  <trk><name>Маршрут по двум точкам</name><trkseg>\n' + rows + '\n  </trkseg></trk>\n</gpx>';
+  download('trail-pick.gpx', xml, 'application/gpx+xml');
+  toast('GPX скачан — его можно скормить вашему парсеру');
+}
+function exportJson(){
+  if(!state.result){ toast('Сначала постройте маршрут', 'warn'); return; }
+  download('trail-route.json', JSON.stringify(state.result, null, 2), 'application/json');
+  toast('JSON скачан');
+}
+
+if(typeof L !== 'undefined'){
+  map = L.map('map', {zoomControl:true}).setView([55.7558, 37.6173], 12);
+  setTheme('osm');
+  map.on('click', e => onMapClick(e.latlng));
+}else{
+  $('map').innerHTML = '<p style="padding:16px;color:#123">Leaflet CDN недоступен в этой сети. Карта не отрисована, но сервер и расчёт работают.</p>';
+}
+
+$('speed').addEventListener('input', () => {
+  $('speedVal').textContent = $('speed').value + ' км/ч';
+  if(state.mode === 'pick' && state.a && state.b) fetchPick();
+});
+function gainStep(d){
+  const g = $('gain');
+  g.value = Math.min(3000, Math.max(0, (+g.value || 0) + d));
+  if(state.mode === 'pick' && state.a && state.b) fetchPick();
+}
+$('gainMinus').addEventListener('click', () => gainStep(-50));
+$('gainPlus').addEventListener('click', () => gainStep(50));
+$('gain').addEventListener('change', () => { if(state.mode === 'pick' && state.a && state.b) fetchPick(); });
+$('lineWeight').addEventListener('input', () => { $('weightVal').textContent = $('lineWeight').value + ' px'; renderLine(); });
+$('lineColor').addEventListener('input', renderLine);
+$('dash').addEventListener('change', renderLine);
+$('unitsKm').addEventListener('change', renderStats);
+$('theme').addEventListener('change', () => setTheme($('theme').value));
+$('reset').addEventListener('click', resetPoints);
+$('random').addEventListener('click', randomPoints);
+$('swap').addEventListener('click', swapPoints);
+$('expGpx').addEventListener('click', exportGpx);
+$('expJson').addEventListener('click', exportJson);
+$('chipPick').addEventListener('click', () => { state.mode='pick'; state.sample=null; hint(); });
+document.querySelectorAll('[data-sample]').forEach(c =>
+  c.addEventListener('click', () => loadSample(c.dataset.sample)));
+document.addEventListener('keydown', e => { if(e.key === 'Escape') resetPoints(); });
+
+checkApi(); hint(); renderStats();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="test">
+  <trk>
+    <name>Маршрут с тоннелем</name>
+    <trkseg>
+      <trkpt lat="55.750" lon="37.610"><ele>150</ele><time>2026-05-01T10:00:00Z</time></trkpt>
+      <trkpt lat="55.751" lon="37.611"><ele>152</ele><time>2026-05-01T10:01:00Z</time></trkpt>
+      <trkpt lat="55.752" lon="37.612"><ele>155</ele><time>2026-05-01T10:02:00Z</time></trkpt>
+      <trkpt lat="55.770" lon="37.630"><ele>400</ele><time>2026-05-01T10:28:00Z</time></trkpt>
+      <trkpt lat="55.771" lon="37.631"><ele>405</ele><time>2026-05-01T10:29:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
